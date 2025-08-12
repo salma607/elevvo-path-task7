@@ -1,77 +1,116 @@
-// Replace with your OpenWeatherMap API Key
-const API_KEY = 'YOUR_OPENWEATHERMAP_API_KEY';
-const CITY = 'Ankara';
+// Replace 'YOUR_API_KEY' with your actual OpenWeatherMap API key
+const API_KEY = '4a3d723873b62a50ae00d73b710f1a21';
 
-function getDayName(dateStr) {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('tr-TR', { weekday: 'long' });
+const weatherEl = document.getElementById('weather');
+const forecastEl = document.getElementById('forecast');
+const loadingEl = document.getElementById('loading');
+const searchForm = document.getElementById('searchForm');
+const cityInput = document.getElementById('cityInput');
+const locationBtn = document.getElementById('locationBtn');
+
+function showLoading(show) {
+    loadingEl.classList.toggle('hidden', !show);
 }
 
-function getWeatherIcon(iconCode) {
-  // Simple text icons; for real app, use iconCode from API
-  switch (iconCode) {
-    case '01d': return '☀️';
-    case '02d': return '🌤️';
-    case '03d': return '☁️';
-    case '09d': return '🌧️';
-    case '10d': return '🌦️';
-    case '11d': return '🌩️';
-    case '13d': return '❄️';
-    case '50d': return '🌫️';
-    default: return '☁️';
-  }
+async function getWeather(city) {
+    showLoading(true);
+    weatherEl.innerHTML = '';
+    forecastEl.innerHTML = '';
+    try {
+        const weatherRes = await fetch(
+            `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&units=metric&appid=${API_KEY}`
+        );
+        const weatherData = await weatherRes.json();
+        if (weatherData.cod !== 200) throw new Error(weatherData.message);
+
+        displayWeather(weatherData);
+
+        const forecastRes = await fetch(
+            `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(city)}&units=metric&appid=${API_KEY}`
+        );
+        const forecastData = await forecastRes.json();
+        displayForecast(forecastData);
+
+    } catch (err) {
+        weatherEl.innerHTML = `<p>Error: ${err.message}</p>`;
+    } finally {
+        showLoading(false);
+    }
 }
 
-// Fetch weather data
-async function fetchWeather() {
-  try {
-    const res = await axios.get(
-      `https://api.openweathermap.org/data/2.5/weather?q=${CITY}&appid=${API_KEY}&units=metric&lang=tr`
-    );
-    const data = res.data;
-    document.getElementById('weather-temp').textContent = `${Math.round(data.main.temp)}°C`;
-    document.getElementById('weather-location').textContent = `${data.name}/${data.sys.country}`;
-    document.getElementById('weather-desc').textContent = data.weather[0].description;
-    document.getElementById('weather-icon').textContent = getWeatherIcon(data.weather[0].icon);
-    document.getElementById('weather-updated').textContent = `Updated: ${new Date().toLocaleString()}`;
-    document.getElementById('weather-date').textContent = new Date().toLocaleDateString('tr-TR');
-    document.getElementById('weather-day').textContent = getDayName(new Date());
-    document.getElementById('weather-time').textContent = new Date().toLocaleTimeString('tr-TR');
-    document.getElementById('weather-wind').textContent = `${data.wind.speed} km/h`;
-    document.getElementById('weather-humidity').textContent = `${data.main.humidity} %`;
-    document.getElementById('weather-rain').textContent = `${data.rain?.['1h'] ?? 0} mm`;
-
-    // For demo, use static forecast. You can extend to fetch 5-day forecast with OpenWeatherMap's /forecast endpoint.
-    const forecastDays = [
-      { day: 'Çarşamba', temp: 24, icon: '03d' },
-      { day: 'Perşembe', temp: 24, icon: '09d' },
-      { day: 'Cuma', temp: 24, icon: '02d' },
-      { day: 'Cumartesi', temp: 24, icon: '01d' },
-      { day: 'Pazar', temp: 24, icon: '01d' },
-      { day: 'Pazartesi', temp: 24, icon: '13d' },
-      { day: 'Salı', temp: 24, icon: '50d' },
-    ];
-    document.getElementById('forecast').innerHTML = forecastDays.map(day =>
-      `<div class="bg-white bg-opacity-20 rounded-xl w-24 h-32 flex flex-col items-center justify-center text-white shadow">
-         <div class="text-lg">${day.temp}°C</div>
-         <div class="text-2xl mt-2 mb-2">${getWeatherIcon(day.icon)}</div>
-         <div class="text-xs">${day.day}</div>
-       </div>`
-    ).join('');
-  } catch (err) {
-    alert('Weather fetch error');
-  }
+function displayWeather(data) {
+    weatherEl.innerHTML = `
+        <h2>${data.name}, ${data.sys.country}</h2>
+        <img src="https://openweathermap.org/img/wn/${data.weather[0].icon}@2x.png" alt="weather">
+        <p>${data.weather[0].main} - ${data.weather[0].description}</p>
+        <p>Temperature: ${data.main.temp}°C</p>
+        <p>Humidity: ${data.main.humidity}%</p>
+        <p>Wind: ${data.wind.speed} m/s</p>
+    `;
 }
 
-// Air quality (static demo, extend with real API as needed)
-function setAirQuality() {
-  document.getElementById('aq-location').textContent = "Istanbul, Türkiye";
-  document.getElementById('aq-co').textContent = "347";
-  document.getElementById('aq-o3').textContent = "27";
-  document.getElementById('aq-no2').textContent = "31";
-  document.getElementById('aq-quality').textContent = "1/6 İyi";
-  document.getElementById('aq-uv').textContent = "1/10 Düşük";
+function displayForecast(data) {
+    // Get forecast for next 3 days at noon
+    const days = [];
+    const now = new Date();
+    for (let i = 1; i <= 3; i++) {
+        const target = new Date(now);
+        target.setDate(now.getDate() + i);
+        target.setHours(12, 0, 0, 0);
+
+        const forecastItem = data.list.find(item => {
+            const dt = new Date(item.dt * 1000);
+            return dt.getDate() === target.getDate() && dt.getHours() === 12;
+        });
+        if (forecastItem) days.push(forecastItem);
+    }
+
+    forecastEl.innerHTML = days.map(day => {
+        const dt = new Date(day.dt * 1000);
+        return `<div class="forecast-day">
+            <div>${dt.toLocaleDateString()}</div>
+            <img src="https://openweathermap.org/img/wn/${day.weather[0].icon}.png" alt="weather">
+            <div>${day.weather[0].main}</div>
+            <div>${day.main.temp}°C</div>
+        </div>`;
+    }).join('');
 }
 
-fetchWeather();
-setAirQuality();
+searchForm.addEventListener('submit', e => {
+    e.preventDefault();
+    if (cityInput.value.trim()) {
+        getWeather(cityInput.value.trim());
+    }
+});
+
+locationBtn.addEventListener('click', () => {
+    if ("geolocation" in navigator) {
+        showLoading(true);
+        navigator.geolocation.getCurrentPosition(pos => {
+            const { latitude, longitude } = pos.coords;
+            fetch(
+                `https://api.openweathermap.org/data/2.5/weather?lat=${latitude}&lon=${longitude}&units=metric&appid=${API_KEY}`
+            )
+                .then(res => res.json())
+                .then(data => {
+                    displayWeather(data);
+                    return fetch(
+                        `https://api.openweathermap.org/data/2.5/forecast?lat=${latitude}&lon=${longitude}&units=metric&appid=${API_KEY}`
+                    );
+                })
+                .then(res => res.json())
+                .then(data => displayForecast(data))
+                .catch(err => {
+                    weatherEl.innerHTML = `<p>Error: ${err.message}</p>`;
+                })
+                .finally(() => {
+                    showLoading(false);
+                });
+        }, err => {
+            weatherEl.innerHTML = `<p>Location error: ${err.message}</p>`;
+            showLoading(false);
+        });
+    } else {
+        weatherEl.innerHTML = "<p>Geolocation not supported.</p>";
+    }
+});
